@@ -22,8 +22,6 @@ export default function SpaceTheaterModal({ isOpen, onClose }) {
     };
   }, []);
 
-  if (!isOpen) return null;
-
   const handleClose = () => {
     if (isTransitioning) return;
     setIsTransitioning(true);
@@ -34,6 +32,19 @@ export default function SpaceTheaterModal({ isOpen, onClose }) {
       onClose();
     }, 200);
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isTransitioning]);
+
+  if (!isOpen) return null;
 
   const handlePlayVideo = (videoId) => {
     audio.playClick();
@@ -50,97 +61,108 @@ export default function SpaceTheaterModal({ isOpen, onClose }) {
       <div 
         style={styles.modal} 
         onClick={(e) => e.stopPropagation()} 
-        className="scrollable-content fade-in"
+        className="fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="space-theater-title"
       >
-        {/* ヘッダー */}
+        {/* 固定ヘッダー */}
         <div style={styles.header}>
           <div style={styles.headerTitleWrap}>
             <span style={styles.headerIcon}>🎬</span>
-            <div>
-              <h2 style={styles.headerTitle}>うちゅうシアター</h2>
+            <div style={styles.headerTextWrap}>
+              <h2 id="space-theater-title" style={styles.headerTitle}>うちゅうシアター</h2>
               <p style={styles.headerSub}>JAXA・NASAの公式（こうしき）動画を 見てみよう！</p>
             </div>
           </div>
-          <button onClick={handleClose} style={styles.closeIconBtn} aria-label="とじる">
-            ✕
+          <button
+            type="button"
+            onClick={handleClose}
+            style={styles.backPillBtn}
+            aria-label="タイトルへもどる"
+          >
+            <span aria-hidden="true">◀</span>
+            <span>もどる</span>
           </button>
         </div>
 
-        {/* 縦スクロールの動画リスト */}
-        <div style={styles.videoList}>
-          {SPACE_VIDEOS.map((video) => {
-            const isPlaying = playingVideoId === video.id;
+        {/* 縦スクロールの動画リスト領域 */}
+        <div style={styles.scrollBody} className="scrollable-content">
+          <div style={styles.videoList}>
+            {SPACE_VIDEOS.map((video) => {
+              const isPlaying = playingVideoId === video.id;
 
-            return (
-              <div 
-                key={video.id} 
-                style={{
-                  ...styles.videoCard,
-                  ...(isPlaying ? styles.videoCardActive : {})
-                }}
-              >
-                {/* 動画プレーヤー / サムネイル領域 */}
-                <div style={styles.mediaContainer}>
-                  {isPlaying ? (
-                    <div style={styles.iframeWrapper}>
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}?autoplay=1&rel=0&modestbranding=1`}
-                        title={video.title}
-                        style={styles.iframe}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
-                    </div>
-                  ) : (
-                    <div 
-                      style={styles.thumbnailWrapper}
-                      onClick={() => handlePlayVideo(video.id)}
-                    >
-                      <img
-                        src={`https://img.youtube.com/vi/${video.youtubeId}/hqdefault.jpg`}
-                        alt={video.title}
-                        style={styles.thumbnailImg}
-                        loading="lazy"
-                      />
-                      <div style={styles.playOverlay}>
-                        <div style={styles.playButtonCircle}>
-                          ▶
-                        </div>
-                        <span style={styles.playButtonLabel}>動画をみる</span>
+              return (
+                <div 
+                  key={video.id} 
+                  style={{
+                    ...styles.videoCard,
+                    ...(isPlaying ? styles.videoCardActive : {})
+                  }}
+                >
+                  {/* 動画プレーヤー / サムネイル領域 */}
+                  <div style={styles.mediaContainer}>
+                    {isPlaying ? (
+                      <div style={styles.iframeWrapper}>
+                        <iframe
+                          src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}?autoplay=1&rel=0&modestbranding=1`}
+                          title={video.title}
+                          style={styles.iframe}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
                       </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 動画情報・解説 */}
-                <div style={styles.cardContent}>
-                  <div style={styles.cardMetaRow}>
-                    <span style={{ ...styles.agencyBadge, backgroundColor: video.agencyColor }}>
-                      {video.agency} 公式
-                    </span>
-                    {isPlaying && (
-                      <button 
-                        type="button" 
-                        onClick={handleStopVideo} 
-                        style={styles.stopButton}
+                    ) : (
+                      <div 
+                        style={styles.thumbnailWrapper}
+                        onClick={() => handlePlayVideo(video.id)}
                       >
-                        ⏹ 動画をとじる
-                      </button>
+                        <img
+                          src={`https://img.youtube.com/vi/${video.youtubeId}/hqdefault.jpg`}
+                          alt={video.title}
+                          style={styles.thumbnailImg}
+                          loading="lazy"
+                        />
+                        <div style={styles.playOverlay}>
+                          <div style={styles.playButtonCircle}>
+                            ▶
+                          </div>
+                          <span style={styles.playButtonLabel}>動画をみる</span>
+                        </div>
+                      </div>
                     )}
                   </div>
-                  <h3 style={styles.cardTitle}>{video.title}</h3>
-                  <p style={styles.cardDesc}>{video.desc}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
 
-        {/* 下部閉じるボタン */}
-        <div style={styles.bottomBar}>
-          <button className="btn-action btn-primary" onClick={handleClose} style={styles.closeBtn}>
-            クイズへ もどる
-          </button>
+                  {/* 動画情報・解説 */}
+                  <div style={styles.cardContent}>
+                    <div style={styles.cardMetaRow}>
+                      <span style={{ ...styles.agencyBadge, backgroundColor: video.agencyColor }}>
+                        {video.agency} 公式
+                      </span>
+                      {isPlaying && (
+                        <button 
+                          type="button" 
+                          onClick={handleStopVideo} 
+                          style={styles.stopButton}
+                        >
+                          ⏹ 動画をとじる
+                        </button>
+                      )}
+                    </div>
+                    <h3 style={styles.cardTitle}>{video.title}</h3>
+                    <p style={styles.cardDesc}>{video.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* リスト末尾の戻るボタン */}
+          <div style={styles.bottomBar}>
+            <button type="button" className="btn-action btn-primary" onClick={handleClose} style={styles.closeBtn}>
+              ⬅ タイトルへ もどる
+            </button>
+          </div>
         </div>
       </div>
     </div>,
@@ -157,6 +179,7 @@ const styles = {
     height: '100vh',
     backgroundColor: 'rgba(5, 8, 16, 0.88)',
     backdropFilter: 'blur(8px)',
+    overscrollBehavior: 'contain',
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
@@ -172,53 +195,75 @@ const styles = {
     borderRadius: '24px',
     border: '2px solid rgba(102, 252, 241, 0.35)',
     boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(102, 252, 241, 0.15)',
-    overflowY: 'auto',
-    padding: '20px 24px',
+    overflow: 'hidden',
+    padding: 0,
     boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
-    gap: '16px',
     color: '#fff'
   },
   header: {
+    flexShrink: 0,
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-    paddingBottom: '12px'
+    gap: '12px',
+    backgroundColor: '#131d33',
+    borderBottom: '1px solid rgba(102, 252, 241, 0.25)',
+    padding: '14px 20px'
   },
   headerTitleWrap: {
     display: 'flex',
     alignItems: 'center',
-    gap: '12px'
+    gap: '12px',
+    minWidth: 0
+  },
+  headerTextWrap: {
+    minWidth: 0
   },
   headerIcon: {
-    fontSize: '2rem'
+    fontSize: '2rem',
+    flexShrink: 0
   },
   headerTitle: {
     margin: 0,
-    fontSize: '1.4rem',
+    fontSize: '1.35rem',
     fontWeight: '800',
     color: 'var(--color-primary, #66fcf1)',
     letterSpacing: '0.04em'
   },
   headerSub: {
     margin: '2px 0 0 0',
-    fontSize: '0.86rem',
-    color: 'rgba(255, 255, 255, 0.65)'
+    fontSize: '0.84rem',
+    color: 'rgba(255, 255, 255, 0.7)'
   },
-  closeIconBtn: {
-    background: 'rgba(255, 255, 255, 0.08)',
-    border: 'none',
-    color: '#fff',
-    fontSize: '1.2rem',
-    width: '38px',
-    height: '38px',
-    borderRadius: '50%',
+  backPillBtn: {
+    background: 'linear-gradient(135deg, rgba(102, 252, 241, 0.22), rgba(69, 162, 158, 0.32))',
+    border: '2px solid var(--color-primary, #66fcf1)',
+    color: '#ffffff',
+    fontSize: '0.95rem',
+    fontWeight: '800',
+    minHeight: '44px',
+    padding: '0 16px',
+    borderRadius: '999px',
+    boxShadow: '0 0 14px rgba(102, 252, 241, 0.28)',
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
     cursor: 'pointer',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px'
+  },
+  scrollBody: {
+    flex: 1,
+    minHeight: 0,
+    overflowY: 'auto',
+    overscrollBehaviorY: 'contain',
+    padding: '18px 20px 24px',
     display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center'
+    flexDirection: 'column',
+    gap: '16px',
+    boxSizing: 'border-box'
   },
   videoList: {
     display: 'flex',
