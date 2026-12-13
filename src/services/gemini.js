@@ -41,7 +41,7 @@ const FALLBACK_QUIZZES = {
       question: 'うちゅうステーションで くらしている うちゅうひこうしさんは、どうやって ねむるのかな？',
       choices: ['たったまま ねる', 'ふわふわ うきながら ねる', 'かべに ふくろを はりつけて そのなかで ねる'],
       answerIndex: 2,
-      explanation: 'うちゅうは むじゅうりょく（ふわふわ うく）だから、ねている あいだに かべに ぶつからないように、かべの ねぶくろの なかに入って ねるんだよ。'
+      explanation: 'うちゅうは むじゅうりょく（ふわふわ うく）だから、ねている あいだに かべに ぶつからないように、かべの ねぶくろの なかに はいって ねるんだよ。'
     },
     {
       id: 'fb_e7',
@@ -55,7 +55,7 @@ const FALLBACK_QUIZZES = {
       question: 'つきには、いきをするための くうきは あるかな？',
       choices: ['たくさん ある', 'すこし ある', 'まったくない'],
       answerIndex: 2,
-      explanation: 'つきには くうきが まったくないんだ。だから うちゅうひこうしさんは、くうきが入った うちゅうふくを きて いくんだよ。'
+      explanation: 'つきには くうきが まったくないんだ。だから うちゅうひこうしさんは、くうきが はいった うちゅうふくを きて いくんだよ。'
     },
     {
       id: 'fb_e9',
@@ -337,7 +337,7 @@ export const generateQuizFromAI = async (difficulty, answeredIds = [], excludeQu
   }
   `;
 
-  const candidateModels = ['gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
+  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'];
   for (let i = 0; i < candidateModels.length; i++) {
     const currentModelName = candidateModels[i];
     try {
@@ -375,11 +375,14 @@ export const generateQuizFromAI = async (difficulty, answeredIds = [], excludeQu
   return getFallbackQuiz(difficulty, answeredIds);
 };
 
-// AIが <rt>かんじ</rt> のように <ruby> を省いて出力した場合に自動補正する
+// AIが <rt>かんじ</rt> のように <ruby> を省いて出力した場合や、カッコ書きふりがなを <ruby> に自動補正する
 function normalizeRubyTags(text) {
   if (typeof text !== 'string') return text;
-  // 既に <ruby> で囲まれていない [漢字]+<rt>...</rt> を <ruby>$1<rt>$2</rt></ruby> に変換
-  return text.replace(/(?<!<ruby>)([\u4e00-\u9faf]+)<rt>(.*?)<\/rt>(?!<\/ruby>)/g, '<ruby>$1<rt>$2</rt></ruby>');
+  // 1. 既に <ruby> で囲まれていない [漢字]+<rt>...</rt> を <ruby>$1<rt>$2</rt></ruby> に変換
+  let normalized = text.replace(/(?<!<ruby>)([\u4e00-\u9faf]+)<rt>(.*?)<\/rt>(?!<\/ruby>)/g, '<ruby>$1<rt>$2</rt></ruby>');
+  // 2. [漢字]（ひらがな）形式のふりがなも <ruby> タグへ自動統一
+  normalized = normalized.replace(/(?<!<ruby>)([\u4e00-\u9faf]+)[（(]([\u3040-\u309fー]+)[）)]/g, '<ruby>$1<rt>$2</rt></ruby>');
+  return normalized;
 }
 
 // クイズオブジェクト全体のルビタグを正規化する
@@ -723,7 +726,7 @@ export const generateAstronomyTestQuiz = async (grade, answeredIds = [], exclude
   ${jsonFormatPrompt}
   `;
 
-  const candidateModels = ['gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
+  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'];
   for (let i = 0; i < candidateModels.length; i++) {
     const currentModelName = candidateModels[i];
     try {
@@ -769,9 +772,19 @@ const validateTestQuiz = (quiz, targetImage = null) => {
   const uniqueChoices = new Set(quiz.choices);
   if (uniqueChoices.size !== 4) return false;
 
-  // 漢字ルビチェック
+  // 漢字ルビチェック（過度な厳格化によるフォールバック落ちを防ぎつつ、ルビ抜け問題を確実にブロック）
   const kanjiRegex = /[\u4e00-\u9faf]/;
-  if (kanjiRegex.test(quiz.question) && !quiz.question.includes('<ruby>')) return false;
+  const hasRubyIfKanji = (text) => !kanjiRegex.test(text) || text.includes('<ruby>');
+  if (!hasRubyIfKanji(quiz.question)) return false;
+  if (!hasRubyIfKanji(quiz.explanation)) return false;
+
+  const kanjiChoices = quiz.choices.filter(c => kanjiRegex.test(c));
+  if (kanjiChoices.length > 0 && kanjiChoices.every(c => !c.includes('<ruby>'))) return false;
+
+  // 問題文で <ruby> 外に2文字以上の裸の漢字熟語が3箇所以上残っている場合はルビ抜けとみなす
+  const strippedQuestion = quiz.question.replace(/<ruby>[\s\S]*?<\/ruby>/g, '');
+  const bareKanjiCompounds = strippedQuestion.match(/[\u4e00-\u9faf]{2,}/g) || [];
+  if (bareKanjiCompounds.length >= 3) return false;
 
   // 画像指定時のバリデーション
   if (targetImage !== null) {
